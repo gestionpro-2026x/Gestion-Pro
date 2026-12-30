@@ -16,7 +16,7 @@ nav button{background:none;color:var(--ink);margin:2px}nav button.on{background:
 <script>
 let d={p:[],v:[],f:[]},tab='Stock',ok=true;
 try{const s=localStorage.getItem('gestionpro');if(s)d=JSON.parse(s)}catch(e){ok=false}
-const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+const $=i=>document.getElementById(i),say=t=>{$('msg').textContent=t;if(t)scrollTo(0,0)};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const n=x=>Math.round(x).toLocaleString('fr-FR');
 function save(){try{localStorage.setItem('gestionpro',JSON.stringify(d))}catch(e){ok=false}draw();if(!ok)say("Attention : les données ne s'enregistrent pas ici.")}
@@ -29,7 +29,12 @@ if(tab=='Vente'){h=d.p.length?`<form onsubmit="vente(event)"><h2>Nouvelle vente<
 if(tab=='Dettes'){h=d.v.map((v,i)=>v.total>v.paye?`<form onsubmit="payer(event,${i})"><b>${esc(v.client)}</b><br>${esc(v.nom)} : reste ${n(v.total-v.paye)}${num('m','Montant reçu')}<button>Enregistrer le paiement</button></form>`:'').join('')||'<p>Aucune dette en cours.</p>'}
 if(tab=='Bilan'){const s=(t,f)=>t.reduce((x,y)=>x+f(y),0),ventes=s(d.v,v=>v.total),cout=s(d.v,v=>v.cout),frais=s(d.f,f=>f.m),r=ventes-cout-frais;
 h=`<div class="item">Ventes : ${n(ventes)}<br>Coût des produits vendus : ${n(cout)}<br>Frais : ${n(frais)}<br><h2>${r<0?'Perte':'Bénéfice'} : ${n(Math.abs(r))}</h2>Dettes des clients : ${n(s(d.v,v=>v.total-v.paye))}<br>Valeur du stock : ${n(s(d.p,p=>p.q*p.a))}</div><form onsubmit="frais(event)"><h2>Ajouter un frais</h2><input name="l" placeholder="Transport, loyer…" required>${num('m','Montant')}<button>Enregistrer le frais</button></form>`+d.f.slice(-10).reverse().map(f=>`<div class="item">${esc(f.l)} : ${n(f.m)}</div>`).join('')}
+if(tab=='Bilan')h+=`<div class="item"><h2>Mes données</h2><button onclick="sauver()">Sauvegarder</button><label>Restaurer une sauvegarde<input type="file" accept=".json,application/json" onchange="restaurer(this)"></label></div>`;
 $('vue').innerHTML=h}
+function sauver(){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));l.download='gestion-pro-'+new Date().toLocaleDateString('fr-CA')+'.json';l.click();say('Sauvegarde créée dans Téléchargements.')}
+async function restaurer(i){try{const x=JSON.parse(await i.files[0].text());if(![x.p,x.v,x.f].every(Array.isArray))throw 0;
+if(!i.dataset.ok){i.dataset.ok=1;i.value='';return say('Attention : vos données actuelles seront remplacées. Choisissez le fichier encore une fois pour confirmer.')}
+d=x;save();say('Données restaurées.')}catch(e){say("Ce fichier n'est pas une sauvegarde Gestion Pro.")}}
 const lire=e=>{e.preventDefault();say('');return Object.fromEntries(new FormData(e.target))};
 function achat(e){const x=lire(e),nom=x.nom.trim(),q=+x.q;if(!nom||q<=0)return say('Indiquez un nom et une quantité supérieure à 0.');
 let p=d.p.find(p=>p.nom.toLowerCase()==nom.toLowerCase());if(!p)d.p.push(p={nom,q:0,a:0,pv:0});
