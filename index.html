@@ -1,0 +1,44 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b6b57"><title>Gestion Pro</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14231f;--line:#cfdad6;--main:#0b6b57;--on:#fff;--bad:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a18;--card:#192724;--ink:#e8f1ee;--line:#34483f;--main:#5fd0b2;--on:#06231c;--bad:#ff9d94;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:80px}
+header{background:var(--main);color:var(--on);padding:14px;font-size:1.3rem;font-weight:700}
+main{padding:12px;max-width:600px;margin:auto}
+form,.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+input,select,button{font:inherit;width:100%;padding:10px;margin:4px 0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{background:var(--main);color:var(--on);border:0;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px}
+nav button{background:none;color:var(--ink);margin:2px}nav button.on{background:var(--main);color:var(--on)}
+#msg{color:var(--bad);font-weight:600}h2{font-size:1.1rem}
+</style></head><body>
+<header>Gestion Pro</header><main><p id="msg" role="status"></p><div id="vue"></div></main><nav id="nav"></nav>
+<script>
+let d={p:[],v:[],f:[]},tab='Stock',ok=true;
+try{const s=localStorage.getItem('gestionpro');if(s)d=JSON.parse(s)}catch(e){ok=false}
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const n=x=>Math.round(x).toLocaleString('fr-FR');
+function save(){try{localStorage.setItem('gestionpro',JSON.stringify(d))}catch(e){ok=false}draw();if(!ok)say("Attention : les données ne s'enregistrent pas ici.")}
+const num=(id,l)=>`<input name="${id}" type="number" min="0" step="any" inputmode="decimal" placeholder="${l}" aria-label="${l}" required>`;
+function draw(){
+$('nav').innerHTML=['Stock','Vente','Dettes','Bilan'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';say('');draw()">${t}</button>`).join('');
+let h='';
+if(tab=='Stock'){h=`<form onsubmit="achat(event)"><h2>Ajouter un achat</h2><input name="nom" placeholder="Nom du produit" required>${num('q','Quantité')}${num('a',"Prix d'achat (par unité)")}${num('pv','Prix de vente (par unité)')}<button>Enregistrer l'achat</button></form>`+(d.p.map(p=>`<div class="item"><b>${esc(p.nom)}</b><br>En stock : ${p.q} | Achat : ${n(p.a)} | Vente : ${n(p.pv)}</div>`).join('')||'<p>Aucun produit. Ajoutez votre premier achat.</p>')}
+if(tab=='Vente'){h=d.p.length?`<form onsubmit="vente(event)"><h2>Nouvelle vente</h2><select name="i" aria-label="Produit">${d.p.map((p,i)=>`<option value="${i}">${esc(p.nom)} (${p.q} en stock)</option>`).join('')}</select>${num('q','Quantité')}<input name="client" placeholder="Nom du client (obligatoire si crédit)">${'<input name="paye" type="number" min="0" step="any" placeholder="Montant payé (vide = tout payé)">'}<button>Enregistrer la vente</button></form>`+d.v.slice(-10).reverse().map(v=>`<div class="item">${esc(v.nom)} × ${v.q} : ${n(v.total)} ${esc(v.client)}</div>`).join(''):"<p>Ajoutez d'abord un produit dans Stock.</p>"}
+if(tab=='Dettes'){h=d.v.map((v,i)=>v.total>v.paye?`<form onsubmit="payer(event,${i})"><b>${esc(v.client)}</b><br>${esc(v.nom)} : reste ${n(v.total-v.paye)}${num('m','Montant reçu')}<button>Enregistrer le paiement</button></form>`:'').join('')||'<p>Aucune dette en cours.</p>'}
+if(tab=='Bilan'){const s=(t,f)=>t.reduce((x,y)=>x+f(y),0),ventes=s(d.v,v=>v.total),cout=s(d.v,v=>v.cout),frais=s(d.f,f=>f.m),r=ventes-cout-frais;
+h=`<div class="item">Ventes : ${n(ventes)}<br>Coût des produits vendus : ${n(cout)}<br>Frais : ${n(frais)}<br><h2>${r<0?'Perte':'Bénéfice'} : ${n(Math.abs(r))}</h2>Dettes des clients : ${n(s(d.v,v=>v.total-v.paye))}<br>Valeur du stock : ${n(s(d.p,p=>p.q*p.a))}</div><form onsubmit="frais(event)"><h2>Ajouter un frais</h2><input name="l" placeholder="Transport, loyer…" required>${num('m','Montant')}<button>Enregistrer le frais</button></form>`+d.f.slice(-10).reverse().map(f=>`<div class="item">${esc(f.l)} : ${n(f.m)}</div>`).join('')}
+$('vue').innerHTML=h}
+const lire=e=>{e.preventDefault();say('');return Object.fromEntries(new FormData(e.target))};
+function achat(e){const x=lire(e),nom=x.nom.trim(),q=+x.q;if(!nom||q<=0)return say('Indiquez un nom et une quantité supérieure à 0.');
+let p=d.p.find(p=>p.nom.toLowerCase()==nom.toLowerCase());if(!p)d.p.push(p={nom,q:0,a:0,pv:0});
+p.a=(p.a*p.q+x.a*q)/(p.q+q);p.q+=q;p.pv=+x.pv;save()}
+function vente(e){const x=lire(e),p=d.p[x.i],q=+x.q,client=x.client.trim();if(q<=0||q>p.q)return say('Quantité impossible : vérifiez le stock.');
+const total=q*p.pv,paye=x.paye===''?total:+x.paye;if(paye>total)return say('Le montant payé dépasse le total.');if(paye<total&&!client)return say('Écrivez le nom du client pour une vente à crédit.');
+p.q-=q;d.v.push({nom:p.nom,q,total,paye,client,cout:q*p.a});save();say('Vente enregistrée.')}
+function payer(e,i){const m=+lire(e).m,v=d.v[i];if(m<=0||m>v.total-v.paye)return say('Montant incorrect.');v.paye+=m;save()}
+function frais(e){const x=lire(e);d.f.push({l:x.l,m:+x.m});save()}
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
