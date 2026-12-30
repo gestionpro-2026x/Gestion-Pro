@@ -11,11 +11,14 @@ button{background:var(--main);color:var(--on);border:0;font-weight:600}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:4px}
 nav button{background:none;color:var(--ink);margin:2px}nav button.on{background:var(--main);color:var(--on)}
 #msg{color:var(--bad);font-weight:600}h2{font-size:1.1rem}
+.sup{background:none;color:var(--bad);border:1px solid var(--bad)}dialog{background:var(--card);color:var(--ink);border:0;width:92%;max-width:420px}
 </style></head><body>
-<header>Gestion Pro</header><main><p id="msg" role="status"></p><div id="vue"></div></main><nav id="nav"></nav>
+<header>Gestion Pro</header><main><p id="msg" role="status"></p><div id="vue"></div></main><nav id="nav"></nav><dialog id="dlg"><form method="dialog"><p id="titre"></p><input id="code" type="password" aria-label="Code secret"><button value="oui">Confirmer la suppression ou restauration</button><button value="non">Annuler</button></form></dialog>
 <script>
 let d={p:[],v:[],f:[]},tab='Stock',ok=true;
 try{const s=localStorage.getItem('gestionpro');if(s)d=JSON.parse(s)}catch(e){ok=false}
+d.p.forEach((p,i)=>p.id=p.id||Date.now()+i);
+const sup=(t,i)=>`<button class="sup" type="button" onclick="supprimer('${t}',${i})">Supprimer</button>`;
 const $=i=>document.getElementById(i),say=t=>{$('msg').textContent=t;if(t)scrollTo(0,0)};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const n=x=>Math.round(x).toLocaleString('fr-FR');
@@ -24,26 +27,33 @@ const num=(id,l)=>`<input name="${id}" type="number" min="0" step="any" inputmod
 function draw(){
 $('nav').innerHTML=['Stock','Vente','Dettes','Bilan'].map(t=>`<button class="${t==tab?'on':''}" onclick="tab='${t}';say('');draw()">${t}</button>`).join('');
 let h='';
-if(tab=='Stock'){h=`<form onsubmit="achat(event)"><h2>Ajouter un achat</h2><input name="nom" placeholder="Nom du produit" required>${num('q','Quantité')}${num('a',"Prix d'achat (par unité)")}${num('pv','Prix de vente (par unité)')}<button>Enregistrer l'achat</button></form>`+(d.p.map(p=>`<div class="item"><b>${esc(p.nom)}</b><br>En stock : ${p.q} | Achat : ${n(p.a)} | Vente : ${n(p.pv)}</div>`).join('')||'<p>Aucun produit. Ajoutez votre premier achat.</p>')}
-if(tab=='Vente'){h=d.p.length?`<form onsubmit="vente(event)"><h2>Nouvelle vente</h2><select name="i" aria-label="Produit">${d.p.map((p,i)=>`<option value="${i}">${esc(p.nom)} (${p.q} en stock)</option>`).join('')}</select>${num('q','Quantité')}<input name="client" placeholder="Nom du client (obligatoire si crédit)">${'<input name="paye" type="number" min="0" step="any" placeholder="Montant payé (vide = tout payé)">'}<button>Enregistrer la vente</button></form>`+d.v.slice(-10).reverse().map(v=>`<div class="item">${esc(v.nom)} × ${v.q} : ${n(v.total)} ${esc(v.client)}</div>`).join(''):"<p>Ajoutez d'abord un produit dans Stock.</p>"}
+if(tab=='Stock'){h=`<form onsubmit="achat(event)"><h2>Ajouter un achat</h2><input name="nom" placeholder="Nom du produit" required>${num('q','Quantité')}${num('a',"Prix d'achat (par unité)")}${num('pv','Prix de vente (par unité)')}<button>Enregistrer l'achat</button></form>`+(d.p.map(p=>`<div class="item"><b>${esc(p.nom)}</b><br>En stock : ${p.q} | Achat : ${n(p.a)} | Vente : ${n(p.pv)}${sup('p',d.p.indexOf(p))}</div>`).join('')||'<p>Aucun produit. Ajoutez votre premier achat.</p>')}
+if(tab=='Vente'){h=d.p.length?`<form onsubmit="vente(event)"><h2>Nouvelle vente</h2><select name="i" aria-label="Produit">${d.p.map((p,i)=>`<option value="${i}">${esc(p.nom)} (${p.q} en stock)</option>`).join('')}</select>${num('q','Quantité')}<input name="client" placeholder="Nom du client (obligatoire si crédit)">${'<input name="paye" type="number" min="0" step="any" placeholder="Montant payé (vide = tout payé)">'}<button>Enregistrer la vente</button></form>`+d.v.slice().reverse().map(v=>`<div class="item">${esc(v.nom)} × ${v.q} : ${n(v.total)} ${esc(v.client)}${sup('v',d.v.indexOf(v))}</div>`).join(''):"<p>Ajoutez d'abord un produit dans Stock.</p>"}
 if(tab=='Dettes'){h=d.v.map((v,i)=>v.total>v.paye?`<form onsubmit="payer(event,${i})"><b>${esc(v.client)}</b><br>${esc(v.nom)} : reste ${n(v.total-v.paye)}${num('m','Montant reçu')}<button>Enregistrer le paiement</button></form>`:'').join('')||'<p>Aucune dette en cours.</p>'}
 if(tab=='Bilan'){const s=(t,f)=>t.reduce((x,y)=>x+f(y),0),ventes=s(d.v,v=>v.total),cout=s(d.v,v=>v.cout),frais=s(d.f,f=>f.m),r=ventes-cout-frais;
-h=`<div class="item">Ventes : ${n(ventes)}<br>Coût des produits vendus : ${n(cout)}<br>Frais : ${n(frais)}<br><h2>${r<0?'Perte':'Bénéfice'} : ${n(Math.abs(r))}</h2>Dettes des clients : ${n(s(d.v,v=>v.total-v.paye))}<br>Valeur du stock : ${n(s(d.p,p=>p.q*p.a))}</div><form onsubmit="frais(event)"><h2>Ajouter un frais</h2><input name="l" placeholder="Transport, loyer…" required>${num('m','Montant')}<button>Enregistrer le frais</button></form>`+d.f.slice(-10).reverse().map(f=>`<div class="item">${esc(f.l)} : ${n(f.m)}</div>`).join('')}
-if(tab=='Bilan')h+=`<div class="item"><h2>Mes données</h2><button onclick="sauver()">Sauvegarder</button><label>Restaurer une sauvegarde<input type="file" accept=".json,application/json" onchange="restaurer(this)"></label></div>`;
+h=`<div class="item">Ventes : ${n(ventes)}<br>Coût des produits vendus : ${n(cout)}<br>Frais : ${n(frais)}<br><h2>${r<0?'Perte':'Bénéfice'} : ${n(Math.abs(r))}</h2>Dettes des clients : ${n(s(d.v,v=>v.total-v.paye))}<br>Valeur du stock : ${n(s(d.p,p=>p.q*p.a))}</div><form onsubmit="frais(event)"><h2>Ajouter un frais</h2><input name="l" placeholder="Transport, loyer…" required>${num('m','Montant')}<button>Enregistrer le frais</button></form>`+d.f.slice().reverse().map(f=>`<div class="item">${esc(f.l)} : ${n(f.m)}${sup('f',d.f.indexOf(f))}</div>`).join('')}
+if(tab=='Bilan')h+=`<form onsubmit="changerCode(event)"><h2>Code secret</h2>${d.code?'<input name="ancien" type="password" placeholder="Ancien code" required>':''}<input name="nouveau" type="password" placeholder="Nouveau code (4 caractères minimum)" minlength="4" required><button>Enregistrer le code</button></form><div class="item"><h2>Mes données</h2><button onclick="sauver()">Sauvegarder</button><label>Restaurer une sauvegarde<input type="file" accept=".json,application/json" onchange="restaurer(this)"></label></div>`;
 $('vue').innerHTML=h}
 function sauver(){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));l.download='gestion-pro-'+new Date().toLocaleDateString('fr-CA')+'.json';l.click();say('Sauvegarde créée dans Téléchargements.')}
 async function restaurer(i){try{const x=JSON.parse(await i.files[0].text());if(![x.p,x.v,x.f].every(Array.isArray))throw 0;
 if(!i.dataset.ok){i.dataset.ok=1;i.value='';return say('Attention : vos données actuelles seront remplacées. Choisissez le fichier encore une fois pour confirmer.')}
-d=x;save();say('Données restaurées.')}catch(e){say("Ce fichier n'est pas une sauvegarde Gestion Pro.")}}
+if(d.code){if(!await demander('Code secret pour restaurer'))return;x.code=d.code}d=x;d.p.forEach((p,i)=>p.id=p.id||Date.now()+i);save();say('Données restaurées.')}catch(e){say("Ce fichier n'est pas une sauvegarde Gestion Pro.")}}
 const lire=e=>{e.preventDefault();say('');return Object.fromEntries(new FormData(e.target))};
 function achat(e){const x=lire(e),nom=x.nom.trim(),q=+x.q;if(!nom||q<=0)return say('Indiquez un nom et une quantité supérieure à 0.');
-let p=d.p.find(p=>p.nom.toLowerCase()==nom.toLowerCase());if(!p)d.p.push(p={nom,q:0,a:0,pv:0});
+let p=d.p.find(p=>p.nom.toLowerCase()==nom.toLowerCase());if(!p)d.p.push(p={id:Date.now(),nom,q:0,a:0,pv:0});
 p.a=(p.a*p.q+x.a*q)/(p.q+q);p.q+=q;p.pv=+x.pv;save()}
 function vente(e){const x=lire(e),p=d.p[x.i],q=+x.q,client=x.client.trim();if(q<=0||q>p.q)return say('Quantité impossible : vérifiez le stock.');
 const total=q*p.pv,paye=x.paye===''?total:+x.paye;if(paye>total)return say('Le montant payé dépasse le total.');if(paye<total&&!client)return say('Écrivez le nom du client pour une vente à crédit.');
-p.q-=q;d.v.push({nom:p.nom,q,total,paye,client,cout:q*p.a});save();say('Vente enregistrée.')}
+p.q-=q;d.v.push({pid:p.id,nom:p.nom,q,total,paye,client,cout:q*p.a});save();say('Vente enregistrée.')}
 function payer(e,i){const m=+lire(e).m,v=d.v[i];if(m<=0||m>v.total-v.paye)return say('Montant incorrect.');v.paye+=m;save()}
 function frais(e){const x=lire(e);d.f.push({l:x.l,m:+x.m});save()}
+function changerCode(e){const x=lire(e);if(d.code&&x.ancien!==d.code)return say('Ancien code incorrect.');d.code=x.nouveau;save();say('Code secret enregistré.')}
+function demander(titre){return new Promise(ok=>{const g=$('dlg');$('titre').textContent=titre;$('code').value='';g.returnValue='';
+g.onclose=()=>{if(g.returnValue!='oui')return ok(false);if($('code').value!==d.code){say('Code incorrect.');return ok(false)}ok(true)};g.showModal()})}
+async function supprimer(t,i){say('');if(!d.code)return say("Créez d'abord un code secret dans Bilan.");
+const x=d[t][i];if(!await demander('Supprimer « '+(x.nom||x.l)+' » ? Entrez le code secret.'))return;
+if(t=='v'){const p=d.p.find(p=>x.pid?p.id==x.pid:p.nom==x.nom);if(p){p.a=(p.a*p.q+x.cout)/(p.q+x.q);p.q+=x.q}}
+d[t].splice(i,1);save();say('Supprimé.')}
 draw();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
